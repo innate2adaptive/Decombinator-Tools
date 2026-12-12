@@ -50,7 +50,7 @@ This script calculates the TCR overlap (using the 5-part Decombinator id, DCR) b
 
 ### Log Summary
 
-This script will generate a summary `.csv` file of all the data stored in the `Logs` folder within the Decombinator repository. This script is should be run in **Python 3**.
+This script will generate a summary `.csv` file of all the data stored in the `Logs` folder within the Decombinator repository, combining the Decombinator, Collapsinator and Translation (`_Translation_Summary.csv`) logs for each sample. This script is should be run in **Python 3**.
 
 How to run:
 
@@ -76,6 +76,11 @@ The output `.csv` file contains the following fields:
 | `AverageInputTCRAbundance`              | Mean number of reads per unique TCR clonotype before collapsing.                                                                                                     |
 | `AverageOutputTCRAbundance`             | Mean number of reads per unique TCR clonotype after collapsing.                                                                                                      |
 | `AverageRNAduplication`                 | `TotalDCRsPassingFilters / TotalDCRsPostCollapsing`. Average RNA duplication level; how many pre-collapse reads correspond to each post-collapse DCR on average.     |
+| `SpikeInTotalUMIs`                      | Total UMIs assigned to the spike-in clone and removed from the output: exact V/J/junction matches plus any clone whose nucleotide junction is within 2 edits of the spike-in junction. |
+| `SpikeInWithinPI95`                     | `True`/`False`. Whether `SpikeInTotalUMIs` lies within the 95% prediction interval expected for the sample's chain and sample type (Blood/Tissue). Only reported if a sample type was given to Decombinator. |
+| `SpikeInTranscriptsPerCell`             | `SpikeInTotalUMIs / 256`. Estimated transcripts per cell, assuming the spike-in input corresponds to ~256 cells. |
+
+The spike-in columns are left blank if a sample has no Translation log, or if its Translation log contains no spike-in statistics (e.g. no spike-in is defined for that chain).
 
 The order of the output summary will contain samples containing 'alpha' in their name, followed by those containing 'beta', followed by any additional samples that contain neither, all sorted alphabetically.
 
