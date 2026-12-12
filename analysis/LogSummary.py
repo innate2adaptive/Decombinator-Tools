@@ -20,10 +20,11 @@
 # store the values we want from the Collapsing log file
 
 # output:
-# sample,NumberReadsInput,NumberReadsDecombined,PercentReadsDecombined,UniqueDCRsPassingFilters,TotalDCRsPassingFilters,PercentDCRPassingFilters(withbarcode),UniqueDCRsPostCollapsing,TotalDCRsPostCollapsing,PercentUniqueDCRsKept,PercentTotalDCRsKept,AverageInputTCRAbundance,AverageOutputTCRAbundance,AverageRNAduplication
+# sample,NumberReadsInput,NumberReadsDecombined,PercentReadsDecombined,UniqueDCRsPassingFilters,TotalDCRsPassingFilters,PercentDCRPassingFilters(withbarcode),UniqueDCRsPostCollapsing,TotalDCRsPostCollapsing,PercentUniqueDCRsKept,PercentTotalDCRsKept,AverageInputTCRAbundance,AverageOutputTCRAbundance,AverageRNAduplication,SpikeInTotalUMIs,SpikeInWithinPI95,SpikeInTranscriptsPerCell
 
 # output comes from:
-# field 1 = Decombinator log, field 2-4 = Decombinator log, field 5-14 = Collapsing log
+# field 1 = Decombinator log, field 2-4 = Decombinator log, field 5-14 = Collapsing log,
+# field 15-17 = Translation log (left blank if the spike-in stats are absent)
 
 ##### How to run #####
 
@@ -111,6 +112,9 @@ fields = [
     "AverageInputTCRAbundance",
     "AverageOutputTCRAbundance",
     "AverageRNAduplication",
+    "SpikeInTotalUMIs",
+    "SpikeInWithinPI95",
+    "SpikeInTranscriptsPerCell",
 ]
 
 out = {}
@@ -152,11 +156,29 @@ for i in sampleNam:
                         # comma or slash
                         if nam == i:
                             for item in lines[idx:]:
-                                for patt in fields[4:]:
+                                for patt in fields[4:14]:
 
                                     if patt in item:
                                         val = item.split(",")[1]
                                         string.append(val)
+
+    translation_vals = {}
+    for j in onlyfiles:
+
+        if "Translation" in j:
+            with open(pathToLogs + j, "r") as inf:
+                lines = inf.read().splitlines()
+                vals = {}
+                for l in lines:
+                    spl_l = l.split(",")
+                    if len(spl_l) >= 2:
+                        vals.setdefault(spl_l[0], spl_l[1])
+                if vals.get("InputFile") == i:
+                    translation_vals = vals
+
+    # pad with blanks so columns stay aligned if spike-in stats are missing
+    for patt in fields[14:]:
+        string.append(translation_vals.get(patt, ""))
 
     # modify filename fun
 
