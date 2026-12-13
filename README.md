@@ -15,6 +15,8 @@ This repository contains scripts that may be helpful when working with the [Deco
 - [Generation](#generation)
   - [Test Data Generator](#test-data-generator)
 - [Jobs](#jobs)
+  - [Nextflow (cshpc)](#nextflow-cshpc)
+  - [cshpc (legacy scripts)](#cshpc)
   - [Job Scripts](#job-scripts)
   - [Run Test Data](#run-test-data)
 
@@ -323,7 +325,81 @@ The run_scripts folder contains a number of bash scripts that can be used or mod
 
 ---
 
+### Nextflow (cshpc)
+
+`jobs/nextflow/` contains a [Nextflow](https://www.nextflow.io/) workflow that replaces the `jobs/cshpc` scripts. One command submits every sample, retries jobs that fail, and writes the summary sheet, QC plots and RDS `raw/`/`processed/` layout.
+
+| Old script                 | Nextflow equivalent                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `submit.sh`, `dcr_job_*`   | `MERGE_PAIRS` (FUME only) and `DECOMBINATOR`, one cluster job per sample and chain                  |
+| `resubmit.sh`              | Automatic retry (up to 2 times, with 32 GB and 24 h more each time) and `-resume` for anything else |
+| `summarise.sh`             | `LOG_SUMMARY` (`analysis/LogSummary.py`)                                                            |
+| `qc.sh`                    | `QC` (`analysis/qc.py`)                                                                             |
+| `repack.sh`                | Outputs are published straight into `raw/<pool_id>/` and `processed/<pool_id>/`                    |
+
+#### Sample settings file
+
+Each sample is described by one row of a CSV file (see `jobs/nextflow/samples.example.csv`):
+
+```
+sample,protocol,chains,sample_type,species
+PATIENT01_PBMC,race,ab,Blood,
+PATIENT02_PBMC,fume,,Blood,
+```
+
+| Column        | Definition                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `sample`      | Sample ID: the FASTQ file name before `_1`/`_2`, e.g. `PATIENT01_PBMC` for `PATIENT01_PBMC_1.fq.gz`.                      |
+| `protocol`    | `race`, `fume` or `takara`. Sets the barcode read, barcode length, oligo and whether paired reads are merged with vsearch. |
+| `chains`      | `ab`, `a` or `b`. Leave blank for the protocol default (`ab` for RACE and Takara, `b` for FUME).                          |
+| `sample_type` | `Blood` or `Tissue`, passed to Decombinator's `-st` to check the spike-in against its prediction interval. Can be blank.  |
+| `species`     | Passed to Decombinator's `-sp`. Leave blank for human.                                                                    |
+
+The row order sets the sample order in the summary sheet, so this file replaces the `<POOLID>.csv` ordering file. The workflow stops before submitting anything if a sample has reads but no row, a row but no reads, or an unknown protocol, chain or sample type.
+
+Protocol settings (from the old job scripts) are in `params.protocols` in `jobs/nextflow/nextflow.config`.
+
+#### How to run
+
+1. Make sure Nextflow (23.10 or later) and Java 17 or later are available on the cluster login node.
+2. Create a batch directory in the project storage, untar your data there and add your sample settings file.
+3. Start the workflow inside `screen` or `tmux`, because Nextflow has to keep running while the jobs are on the cluster:
+
+```
+nextflow run /SAN/colcc/tcr_decombinator/Decombinator-Tools/jobs/nextflow/main.nf \
+    -profile cshpc \
+    --reads 'raw/**/*_{1,2}.fq.gz' \
+    --samples POOL.csv \
+    --pool_id POOL \
+    -resume
+```
+
+4. If something fails, fix it and run the same command again. With `-resume`, completed jobs are not rerun.
+
+Outputs are written to `results/` (change with `--outdir`):
+
+```
+results/
+  raw/<pool_id>/<pool_id>.csv
+  raw/<pool_id>/DualIndexDemultiplexed/       input FASTQs
+  processed/<pool_id>/decombined/             *.n12.gz
+  processed/<pool_id>/collapsed/              *.freq.gz
+  processed/<pool_id>/translated/             *.tsv.gz
+  processed/<pool_id>/logs/                   Decombinator, Collapsing, Translation and vsearch logs
+  processed/<pool_id>/Summary_<pool_id>.csv
+  processed/<pool_id>/qc_plots/
+  pipeline_info/                              Nextflow timeline, report and trace
+```
+
+The work directory (`work/`) holds every intermediate file. Delete it once the results have been copied to the RDS.
+
+The `local` profile (`-profile local`) runs everything on the current machine, assuming `decombinator`, `vsearch` and `python3` are already on `PATH`. Add `-stub-run` to check the run without processing any data.
+
+---
+
 ### cshpc
+
+_These scripts are superseded by the [Nextflow workflow](#nextflow-cshpc) and kept for reference._
 
 _This guide is only relevant for members of the Innate2Adaptive group at UCL. At present it is designed to work with batches that have samples generated by a single protocol and species (e.g. RACE on Humans). If you are from another group utilising the COLCC resource, feel free to adapt the scripts found here. If you would like help with this, raise an issue in this repository and we will try to assist._
 
